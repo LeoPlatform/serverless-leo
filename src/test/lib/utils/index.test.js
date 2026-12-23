@@ -53,4 +53,35 @@ describe('utils', () => {
     replacedExist = replacedExist && fs.existsSync(subTemplateFileB.replace(replaceToken, tokenSubstitute))
     expect(replacedExist, 'The Files were not replaced!!').to.be.equal(true)
   })
+
+  describe('awsClientConfig', () => {
+    it('uses getAwsSdkV3Config when the framework provides it (osls v4)', async () => {
+      const provider = {
+        getAwsSdkV3Config: async (overrides) => ({ region: 'us-west-2', credentials: 'from-osls', ...overrides })
+      }
+      expect(await utils.awsClientConfig(provider)).to.deep.equal({ region: 'us-west-2', credentials: 'from-osls' })
+      expect(await utils.awsClientConfig(provider, { region: 'eu-west-1' })).to.deep.equal({ region: 'eu-west-1', credentials: 'from-osls' })
+    })
+    it('fails with a clear message on frameworks older than osls v4', async () => {
+      const provider = { getRegion: () => 'us-east-1', getProfile: () => 'my-profile' }
+      let error
+      try {
+        await utils.awsClientConfig(provider)
+      } catch (e) {
+        error = e
+      }
+      expect(error && error.message).to.include('requires osls 4')
+    })
+  })
+
+  describe('fetchAll', () => {
+    it('merges paged results', async () => {
+      const pages = {
+        undefined: { Exports: [{ Name: 'a' }], NextToken: 'next' },
+        next: { Exports: [{ Name: 'b' }] }
+      }
+      const result = await utils.fetchAll(async (token) => pages[token])
+      expect(result).to.deep.equal({ Exports: [{ Name: 'a' }, { Name: 'b' }] })
+    })
+  })
 })

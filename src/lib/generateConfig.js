@@ -2,15 +2,11 @@
 /* eslint-disable no-template-curly-in-string */
 const fs = require('fs')
 const path = require('path')
-const { fetchAll } = require('./utils')
+const { fetchAll, awsClientConfig } = require('./utils')
+const { CloudFormationClient, ListStackResourcesCommand, ListExportsCommand } = require('@aws-sdk/client-cloudformation')
+const { SecretsManagerClient, GetSecretValueCommand } = require('@aws-sdk/client-secrets-manager')
+const { SSMClient, GetParameterCommand } = require('@aws-sdk/client-ssm')
 
-// Try to get serverless 3 version, if that fails try serverless 2 version
-// let resolveCfRefValue;
-// try {
-//   resolveCfRefValue = require('serverless/lib/plugins/aws/utils/resolve-cf-ref-value');
-// } catch (err) {
-//   resolveCfRefValue = require('serverless/lib/plugins/aws/utils/resolveCfRefValue');
-// }
 async function resolveCfRefValue(provider, resourceLogicalId, sdkParams = {}, cache = {}) {
   let params = (provider.serverless.service.resources.Parameters || {})
   if (resourceLogicalId in params) {
@@ -21,14 +17,12 @@ async function resolveCfRefValue(provider, resourceLogicalId, sdkParams = {}, ca
     return cache[resourceLogicalId]
   }
 
+  let cfClient = new CloudFormationClient(await awsClientConfig(provider))
   let nextToken = null
   do {
-    let result = await provider
-      .request(
-        'CloudFormation',
-        'listStackResources',
-        Object.assign({ StackName: provider.naming.getStackName() }, { ...sdkParams, NextToken: nextToken })
-      )
+    let result = await cfClient.send(new ListStackResourcesCommand(
+      Object.assign({ StackName: provider.naming.getStackName() }, { ...sdkParams, NextToken: nextToken })
+    ))
 
     result.StackResourceSummaries.forEach(r => {
       cache[r.LogicalResourceId] = r.PhysicalResourceId
@@ -565,7 +559,8 @@ const resolveServices = {
     if (id in cache.sm) {
       value = cache.sm[id]
     } else {
-      value = await provider.request('SecretsManager', 'getSecretValue', { SecretId: id })
+      let secretsClient = new SecretsManagerClient(await awsClientConfig(provider))
+      value = await secretsClient.send(new GetSecretValueCommand({ SecretId: id }))
       cache.sm[id] = value
     }
 
@@ -581,7 +576,8 @@ const resolveServices = {
     if (key in cache.ssm) {
       return cache.ssm[key]
     } else {
-      let value = await provider.request('SSM', 'getParameter', { Name: key })
+      let ssmClient = new SSMClient(await awsClientConfig(provider))
+      let value = await ssmClient.send(new GetParameterCommand({ Name: key }))
       cache.ssm[key] = value.Parameter.Value
       return value.Parameter.Value
     }
@@ -603,7 +599,8 @@ const resolveServices = {
         }
       }
       if (allCfExports == null) {
-        allCfExports = await fetchAll(t => provider.request('CloudFormation', 'listExports', { NextToken: t }))
+        let cfClient = new CloudFormationClient(await awsClientConfig(provider))
+        allCfExports = await fetchAll(t => cfClient.send(new ListExportsCommand({ NextToken: t })))
         fs.mkdirSync(path.dirname(file), { recursive: true })
         fs.writeFileSync(file, JSON.stringify(allCfExports))
       }

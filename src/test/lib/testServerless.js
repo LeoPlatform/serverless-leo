@@ -1,7 +1,7 @@
 'use strict'
 
 const cloneDeep = require('lodash/cloneDeep')
-const naming = require('../../node_modules/serverless/lib/plugins/aws/lib/naming')
+const naming = require('osls/lib/plugins/aws/lib/naming')
 const srcLeo = require('../../lib/leo')
 
 /* eslint-disable no-template-curly-in-string */

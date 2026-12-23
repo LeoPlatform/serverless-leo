@@ -445,7 +445,7 @@ class ServerlessLeo {
           try {
             generateConfig(file, this.serverless)
           } catch (err) {
-            this.serverless.cli.error(err)
+            this.serverless.cli.log(`Failed to regenerate config: ${err.message || err}`)
           }
         })
       },
