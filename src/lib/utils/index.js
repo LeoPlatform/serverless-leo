@@ -411,6 +411,14 @@ async function fetchAll(fn) {
   return response
 }
 
+// AWS SDK v3 client config (region, credentials, proxy, retries) from the osls v4 AWS provider
+async function awsClientConfig (provider, overrides = {}) {
+  if (typeof provider.getAwsSdkV3Config !== 'function') {
+    throw new Error('serverless-leo 4 requires osls 4. Use serverless-leo 3 with Serverless v2/v3 or osls v3.')
+  }
+  return provider.getAwsSdkV3Config(overrides)
+}
+
 module.exports = {
   getBotInfo,
   getDirInfo,
@@ -422,5 +430,6 @@ module.exports = {
   removeExternallyProvidedServerlessEnvironmentVariables,
   buildBotInvocationEvent,
   getBotsTriggeredFromQueues,
-  fetchAll
+  fetchAll,
+  awsClientConfig
 }

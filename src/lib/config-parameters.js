@@ -1,6 +1,6 @@
 const fs = require('fs')
 const path = require('path')
-const { fetchAll } = require('./utils')
+const { fetchAll, awsClientConfig } = require('./utils')
 const regions = [
   'us-east-2',
   'us-east-1',
@@ -134,7 +134,9 @@ function mergeTokens(all, token) {
   return all
 }
 
-let aws = require('aws-sdk')
+const { SSMClient, DescribeParametersCommand, GetParameterCommand } = require('@aws-sdk/client-ssm')
+const { SecretsManagerClient, ListSecretsCommand } = require('@aws-sdk/client-secrets-manager')
+const { CloudFormationClient, ListExportsCommand } = require('@aws-sdk/client-cloudformation')
 let prompt = require('prompt-sync')({ sigint: true })
 
 async function editConfig(serverless, configPath, region) {
@@ -163,21 +165,16 @@ async function editConfig(serverless, configPath, region) {
       region = prompt('Region: [us-east-1] ') || 'us-east-1'
     }
 
-    let ssmClient = new aws.SSM({
-      region: region
-    })
-    let secretsClient = new aws.SecretsManager({
-      region: region
-    })
-    let cfClient = new aws.CloudFormation({
-      region: region
-    })
+    let clientConfig = await awsClientConfig(serverless.getProvider('aws'), { region })
+    let ssmClient = new SSMClient(clientConfig)
+    let secretsClient = new SecretsManagerClient(clientConfig)
+    let cfClient = new CloudFormationClient(clientConfig)
 
     let [ssm, secrets, cfexports, rsfGlobalConfig] = await Promise.all([
-      fetchAll(t => ssmClient.describeParameters({ NextToken: t, MaxResults: 50 }).promise()),
-      fetchAll(t => secretsClient.listSecrets({ NextToken: t, MaxResults: 100 }).promise()),
-      fetchAll(t => cfClient.listExports({ NextToken: t }).promise()),
-      ssmClient.getParameter({ Name: '/rsf/global/config' }).promise().catch(() => { return { Parameter: { Type: 'String', Value: '{}' } } })
+      fetchAll(t => ssmClient.send(new DescribeParametersCommand({ NextToken: t, MaxResults: 50 }))),
+      fetchAll(t => secretsClient.send(new ListSecretsCommand({ NextToken: t, MaxResults: 100 }))),
+      fetchAll(t => cfClient.send(new ListExportsCommand({ NextToken: t }))),
+      ssmClient.send(new GetParameterCommand({ Name: '/rsf/global/config' })).catch(() => { return { Parameter: { Type: 'String', Value: '{}' } } })
     ])
 
     if (rsfGlobalConfig.Parameter.Type == 'StringList') {
